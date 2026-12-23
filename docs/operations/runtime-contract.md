@@ -336,8 +336,8 @@ Concrete CPU, memory, service, and secret resources stay in that repository.
 
 ### Architecture
 
-The Dockerfile pins no platform: CI builds both targets on `amd64`, and both also build on `arm64`.
-Fargate uses `arm64`, so the publishing workflow must build for `linux/arm64`.
+Fargate uses `arm64`.
+The Dockerfile pins no platform, so CI tests, builds, and publishes on native `arm64` runners.
 
 ### Load balancer
 
@@ -373,6 +373,36 @@ Valkey 8.1 replaces Redis without a code change.
 On 2026-12-23 the Integration, Feature, and Architecture suites passed against `valkey/valkey:8.1-alpine`, and one payment went from the API through the relay and Horizon to its projection.
 Not covered: TLS, authentication, and the managed ElastiCache service.
 The application uses logical databases 0 to 3, so the cache must run with cluster mode disabled.
+
+## Image publishing
+
+The `publish` job of the [CI workflow](../../.github/workflows/ci.yml) runs only for a push to `main`, after every step of the `check` job passes.
+
+| Dockerfile target | ECR repository | Tag |
+|---|---|---|
+| `production` | `ledgerflow-api-runtime` | full commit SHA |
+| `web` | `ledgerflow-api-nginx` | full commit SHA |
+
+- The job rebuilds both images from the commit that `check` validated; it does not reuse the images built there.
+- Each image is one `linux/arm64` manifest.
+  Build attestations are off, because they would add untagged images that count towards the 10 images each repository keeps.
+- Tags are immutable.
+  A rerun keeps an image that is already published and pushes only a missing one, so it also completes a partial publish.
+- A newer push does not cancel a run in progress on `main`, but it replaces a run that is still waiting.
+  Rerun the replaced run if that commit needs images.
+
+### Digests for deployment
+
+The run summary lists the digest of each image.
+ECR stays the source of truth: the commit SHA tag resolves to the same digest for as long as the image is retained.
+`ledgerflow-infra` deploys `<repository URL>@sha256:...`, never a tag.
+A production promotion reuses the digests validated in development and never rebuilds them.
+
+### GitHub setting
+
+The job needs one repository Actions secret, `AWS_PUBLISH_ROLE_ARN`: the `api_image_publisher_role_arn` output of the foundation root in `ledgerflow-infra`.
+It is a secret rather than a variable only to keep the AWS account id out of public logs; the job stores no AWS key.
+The role trusts only the `main` branch subject, so the job must not use a GitHub `environment`.
 
 ## Deploy ownership
 
