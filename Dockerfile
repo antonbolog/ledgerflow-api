@@ -110,6 +110,9 @@ USER app
 
 FROM base AS production
 
+# File logs would be lost with the container.
+ENV LOG_CHANNEL=stderr
+
 COPY --from=vendor --chown=1000:1000 /var/www/html/vendor ./vendor
 COPY --chown=1000:1000 . .
 
@@ -131,5 +134,9 @@ USER app
 
 FROM nginx:1.30.4-alpine AS web
 
-COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+# The filter keeps envsubst away from nginx's own variables.
+ENV PHP_FPM_ADDRESS=app:9000 \
+    NGINX_ENVSUBST_FILTER=^PHP_FPM_
+
+COPY docker/nginx/default.conf /etc/nginx/templates/default.conf.template
 COPY --from=production /var/www/html/public /var/www/html/public

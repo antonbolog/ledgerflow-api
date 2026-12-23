@@ -144,3 +144,9 @@ it('derives the logged path from the request URI without its query', function ()
             ->and($captured[1])->toBe($loggedPath);
     }
 });
+
+it('takes the PHP-FPM address from the container environment only', function (): void {
+    $upstreams = array_column(nginxDirectives('fastcgi_pass'), 'words');
+
+    expect($upstreams)->toBe([['fastcgi_pass', '$PHP_FPM_ADDRESS']]);
+});

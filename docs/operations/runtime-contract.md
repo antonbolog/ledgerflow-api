@@ -92,6 +92,8 @@ supervisor record from Redis and exits `0` only while Horizon is running - `2` w
 registered, `1` when every master is paused - so a dead or paused supervisor fails the check while
 its container is still alive. Its `stop_grace_period` is 20s, above the 15-second worker timeout, so
 SIGTERM lets an in-flight projection finish rather than being SIGKILLed mid-transaction.
+The image inherits `STOPSIGNAL SIGQUIT` from PHP-FPM, which Horizon does not handle, so
+`docker/php/entrypoint.sh` forwards the stop signal to `php artisan horizon` as SIGTERM.
 
 The Horizon dashboard is closed unless `APP_ENV=local` and `HORIZON_DASHBOARD_ENABLED=true` both hold.
 Horizon itself has no off switch and, without an explicit gate, falls back to allowing the `local` environment.
@@ -168,8 +170,8 @@ Its format is fixed, and a warning or error tied to a request, such as an upstre
 response buffered to a temporary file, may still record the raw request line with its query string.
 Its level is unchanged; whether to suppress or raise it is an unresolved
 [open item](../specifications/merchant/oauth-bff-authentication.md#open-items-owned-by-the-implementation-tasks).
-Compose bind-mounts the same file that the production `web` image copies; a running `web` container
-reads it only at start or reload, so restart `web` after editing it.
+Compose bind-mounts the same file that the production `web` image copies, as a template that the nginx
+entrypoint renders at start; restart `web` after editing it.
 
 ### Manual verification and targeted repair
 
@@ -310,6 +312,67 @@ Before an application process is deployed, its owning milestone must define:
 For SQS additionally define visibility timeout, worker timeout, Standard/FIFO choice, retry/backoff,
 DLQ `maxReceiveCount`, redrive ownership, and the relationship with application poison counters.
 Horizon cannot manage SQS.
+
+## Container contract for ECS Fargate
+
+`ledgerflow-infra` builds its task definitions from this section.
+Concrete CPU, memory, service, and secret resources stay in that repository.
+
+### Processes
+
+| Process | Image target | Command | Health check | Stop timeout |
+|---|---|---|---|---|
+| Web, same task as API | `web` | image default | HTTP `/up`, the command of the Compose `web` service; the ALB target group uses `/up` too | 30 s |
+| API | `production` | image default | the `/fpm-ping` command of the Compose `app` service | 30 s |
+| Horizon | `production` | `php artisan horizon` | `php artisan horizon:status` | 30 s |
+| Scheduler | `production` | `php artisan schedule:work` | `php artisan payments:outbox:status`, start period 75 s | 75 s |
+| Migration, one-off | `production` | `php artisan migrate --force` | none; exit code `0` is success | 30 s |
+
+- The Horizon command must be exactly `php artisan horizon`: the entrypoint matches it to translate the stop signal.
+- The scheduler finishes the current one-minute `schedule:run` before it exits, so a shorter timeout kills it.
+- Run one scheduler and one Horizon task, start and stop them together, and only after the migration succeeds.
+- `/up` checks neither the database, the cache, nor the Passport keys: an API without its keys passes `/up` and answers `500` to bearer requests.
+- Containers write to `storage/` and `bootstrap/cache/`, and the `web` image renders its configuration at start, so a read-only root filesystem is not supported.
+
+### Architecture
+
+The Dockerfile pins no platform: CI builds both targets on `amd64`, and both also build on `arm64`.
+Fargate uses `arm64`, so the publishing workflow must build for `linux/arm64`.
+
+### Load balancer
+
+- Containers in one Fargate task share `127.0.0.1`: set `PHP_FPM_ADDRESS=127.0.0.1:9000` on `web`.
+  The image default is the Compose address `app:9000`.
+- Set `TRUSTED_PROXIES` on the API to the CIDR ranges of the ALB subnets, comma-separated.
+  Empty trusts no proxy; never use `*`.
+- Only `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Port` are trusted.
+  An ALB passes a client's own `X-Forwarded-Host` through, so it is ignored.
+
+### Logs
+
+Every container logs to stdout or stderr: the production image sets `LOG_CHANNEL=stderr`, and the nginx image links its access and error logs there.
+The error log limitation in [Access logs](#access-logs) applies to CloudWatch too.
+
+### Environment
+
+`APP_NAME` prefixes the Redis keys and names the session cookie, so every process of one environment needs the same value.
+
+| Kind | Names |
+|---|---|
+| Web | `PHP_FPM_ADDRESS` |
+| Application | `APP_ENV=production`, `APP_DEBUG=false`, `APP_NAME`, `APP_URL`, `LOG_LEVEL`, `TRUSTED_PROXIES`, `PASSPORT_BFF_CLIENT_ID` |
+| Database | `DB_CONNECTION=pgsql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_SSLMODE` |
+| Cache and queues | `REDIS_HOST`, `REDIS_PORT`, `CACHE_STORE=redis`, `SESSION_DRIVER=redis`, `QUEUE_CONNECTION=redis`, `SESSION_SECURE_COOKIE=true` |
+| Secrets | `APP_KEY`, `DB_PASSWORD`, `PASSPORT_PRIVATE_KEY`, `PASSPORT_PUBLIC_KEY`, `REDIS_PASSWORD` when the cache requires authentication, `APP_PREVIOUS_KEYS` during a key rotation |
+
+`.env.example` documents the optional `PAYMENTS_*` tuning values, whose defaults apply when they are unset.
+
+### Valkey
+
+Valkey 8.1 replaces Redis without a code change.
+On 2026-12-23 the Integration, Feature, and Architecture suites passed against `valkey/valkey:8.1-alpine`, and one payment went from the API through the relay and Horizon to its projection.
+Not covered: TLS, authentication, and the managed ElastiCache service.
+The application uses logical databases 0 to 3, so the cache must run with cluster mode disabled.
 
 ## Deploy ownership
 

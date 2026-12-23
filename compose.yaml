@@ -10,8 +10,11 @@ services:
     ports:
       # Loopback by default: override APP_BIND deliberately to expose it.
       - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:80"
+    environment:
+      PHP_FPM_ADDRESS: app:9000
+      NGINX_ENVSUBST_FILTER: ^PHP_FPM_
     volumes:
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx/default.conf:/etc/nginx/templates/default.conf.template:ro
       # Only public/, at the app's path: nginx must never be able to serve .env or the rest of the repository.
       - ./public:/var/www/html/public:ro
     healthcheck:
