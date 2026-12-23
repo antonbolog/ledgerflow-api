@@ -14,6 +14,7 @@ Applies to `.github/**` in addition to the repository root instructions.
 - `make ci` mirrors those five steps for local use after installation.
 - The `check` job builds images without credentials. Only the `publish` job may request an OIDC token
   and push to ECR, and only for a push to `main` after `check` passes.
+  `scripts/publish-images.sh` owns the push; it has no Make target because only CI may publish.
 - Never give `publish` a GitHub `environment`: the AWS role trusts only the `main` branch subject.
 - Add no long-lived AWS keys, deployment, or additional security stages. Keep AWS account ids and role
   ARNs out of tracked files and logs.

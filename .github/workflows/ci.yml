@@ -87,33 +87,4 @@ jobs:
       - name: Push images and report digests
         env:
           REGISTRY: ${{ steps.aws.outputs.aws-account-id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com
-        run: |
-          set -euo pipefail
-
-          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
-
-          published_digest() {
-            aws ecr batch-get-image --repository-name "$1" --image-ids "imageTag=$GITHUB_SHA" \
-              --query 'images[0].imageId.imageDigest' --output text
-          }
-
-          publish() {
-            local image=$1 repository=$2 digest
-            digest=$(published_digest "$repository")
-            # Tags are immutable, so a rerun must keep an image that is already published.
-            if [ "$digest" = None ]; then
-              docker tag "$image" "$REGISTRY/$repository:$GITHUB_SHA"
-              docker push "$REGISTRY/$repository:$GITHUB_SHA"
-              digest=$(published_digest "$repository")
-            fi
-            if [[ "$digest" != sha256:* ]]; then
-              echo "::error::No digest found for $repository:$GITHUB_SHA"
-              exit 1
-            fi
-            echo "$repository@$digest"
-            echo "| \`$repository\` | \`$digest\` |" >> "$GITHUB_STEP_SUMMARY"
-          }
-
-          printf '%s\n' "### Images for \`$GITHUB_SHA\`" '' '| Repository | Digest |' '|---|---|' >> "$GITHUB_STEP_SUMMARY"
-          publish ledgerflow-api:ci ledgerflow-api-runtime
-          publish ledgerflow-web:ci ledgerflow-api-nginx
+        run: scripts/publish-images.sh
