@@ -26,7 +26,7 @@ Implemented in T2: the `Merchant` and `Payments` modules with enforced layer bou
 ## CI contract
 
 All validation runs through public Make targets using the Docker development environment.
-GitHub Actions uses one job on `ubuntu-24.04` with sequential, separately named steps so a failed stage is visible directly in the run:
+The `check` job runs on `ubuntu-24.04-arm`, the architecture of the Fargate tasks, with sequential, separately named steps so a failed stage is visible directly in the run:
 
 | Stage | Public command | Contract |
 |---|---|---|
@@ -42,8 +42,9 @@ Dependency setup must finish before quality or Pest runs.
 `make check` remains the normal local quality-plus-full-Pest entry point, and `make test` still runs all suites.
 The split commands select the existing suites without moving, deleting, or changing tests.
 A failure stops later stages; failure-only Compose diagnostics preserve the original failure.
-Both images are built locally without publishing or deployment.
-No registry credentials, AWS, OIDC, or additional security stage is involved.
+The `check` job builds both images without publishing them and has no registry credentials.
+After it passes on a push to `main`, the separate `publish` job pushes both images to Amazon ECR through GitHub OIDC; see [Image publishing](../../operations/runtime-contract.md#image-publishing).
+Pull requests never run `publish`, and no job deploys.
 Each run attempt uses its own Compose project, `ledgerflow-ci-<run_id>-<run_attempt>`, so CI containers, networks and volumes never share a namespace with local development.
 GitHub-hosted runner disposal is the cleanup boundary; the workflow adds no teardown step.
 

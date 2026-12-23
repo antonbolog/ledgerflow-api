@@ -7,7 +7,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A cancelled main run could publish only one of the two images.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -15,7 +16,7 @@ permissions:
 jobs:
   check:
     name: Quality, tests and images
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
       COMPOSE_PROJECT_NAME: ledgerflow-ci-${{ github.run_id }}-${{ github.run_attempt }}
@@ -48,3 +49,42 @@ jobs:
         run: |
           docker compose ps || true
           docker compose logs --no-color --tail=200 || true
+
+  publish:
+    name: Publish images to ECR
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    # No `environment`: it would change the OIDC subject that the AWS role trusts.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: eu-central-1
+      # Attestations would add untagged images that count towards the ECR retention limit.
+      BUILDX_NO_DEFAULT_ATTESTATIONS: 1
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Build Laravel production runtime image
+        run: make build-runtime
+
+      - name: Build Laravel Nginx image
+        run: make build-nginx
+
+      - name: Assume the AWS publishing role
+        id: aws
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_PUBLISH_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Push images and report digests
+        env:
+          REGISTRY: ${{ steps.aws.outputs.aws-account-id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com
+        run: scripts/publish-images.sh

@@ -22,8 +22,8 @@ application source as part of an infrastructure deployment.
 application commit
   -> repository-defined validation
   -> build application image
-  -> push immutable image to ECR
   -> authenticate to AWS through GitHub Actions OIDC
+  -> push immutable image to ECR
   -> deploy the corresponding ECS service using infra-owned configuration
 ```
 
