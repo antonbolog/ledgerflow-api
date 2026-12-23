@@ -23,7 +23,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // contract nor the web group's blanket session middleware.
         then: fn () => Route::group([], __DIR__.'/../routes/oauth.php'),
     )
-    ->withMiddleware(function (Middleware $middleware): void {})
+    ->withMiddleware(function (Middleware $middleware): void {
+        // An ALB passes a client's own X-Forwarded-Host through, so only the headers it sets itself are trusted.
+        $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_AWS_ELB);
+    })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
