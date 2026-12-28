@@ -295,10 +295,12 @@ Read from `vendor/laravel/passport` at 13.8.0 and `vendor/thephpleague/oauth2-se
   merchant back through authorization.
 - **CORS.** `config/cors.php` is published with no paths, so no browser origin receives a CORS grant
   from this API; the BFF calls it server to server (ADR 0006 D-7).
-- **Personal access tokens are local tooling only.** `PersonalAccessClientSeeder` creates the single
-  personal access client and refuses outside the local and testing environments, so `make demo-token`
-  works locally while no production deployment can mint a bearer token without the authorization
-  flow.
+- **Personal access tokens serve local tooling and one gated command.** `PersonalAccessClientSeeder`
+  creates the shared local personal access client and refuses outside the local and testing
+  environments, so `make demo-token` works only there.
+  The one exception to the authorization flow elsewhere is `payments:smoke`: it is off by default, and
+  each enabled run creates its own disposable client and token and attempts to revoke both, as the
+  [runtime contract](../../operations/runtime-contract.md#manual-payment-smoke) describes.
 
 ### Spatie event sourcing, as actually installed
 

@@ -69,4 +69,12 @@ return [
         'statement_timeout_ms' => (int) env('PAYMENTS_REBUILD_STATEMENT_TIMEOUT_MS', 5_000),
     ],
 
+    // The command mints a live credential: only an explicit true enables it, and only for the task that runs it.
+    'smoke' => [
+
+        'enabled' => env('PAYMENTS_SMOKE_ENABLED', false) === true,
+
+        'https_required' => env('APP_ENV', 'production') !== 'local',
+    ],
+
 ];

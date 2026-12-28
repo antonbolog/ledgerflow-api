@@ -121,8 +121,12 @@ the token guard would accept on `/api/*` and which would therefore contradict **
 
 - One confidential first-party client, created for the BFF (**D-3**).
   It is the only client in the browser flow.
-  A separate Passport personal access client exists only in the local and testing environments for
-  `make demo-token`; it issues no browser-session token and participates in no redirect.
+  A separate seeded Passport personal access client exists only in the local and testing environments
+  for `make demo-token`.
+  The one exception elsewhere is the default-off console command `payments:smoke`, which creates a
+  disposable personal access client for each run and attempts to revoke it before it exits; see the
+  [runtime contract](../../operations/runtime-contract.md#manual-payment-smoke).
+  Neither client issues a browser-session token or participates in a redirect.
 - The client secret is held by the BFF runtime and is owned operationally by `ledgerflow-infra`.
   It never enters this repository, the SPA repository, or a browser-visible environment variable.
 - Redirect URIs are exact-match and enumerated per environment.

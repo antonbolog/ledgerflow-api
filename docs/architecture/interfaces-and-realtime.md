@@ -56,9 +56,12 @@ and its refresh token in one transaction, and `passport:purge` runs daily as boo
 Token-family tracking, replay detection and cascading revocation are not implemented and are not
 claimed; password-change and WebSocket revocation stay deferred; the deployment domains remain open
 items in that specification.
-Local tooling mints tokens through a personal access client that exists only in the local and
+Local tooling mints tokens through a seeded personal access client that exists only in the local and
 testing environments, and registers the local BFF client through `make demo-bff-client`.
 None of them may be inferred from local development defaults.
+The default-off `payments:smoke` command is the one exception to local-only personal access clients:
+each enabled run uses its own disposable client, in any environment, under the
+[runtime contract](../operations/runtime-contract.md#manual-payment-smoke).
 
 Merchant authorization is tenant-scoped on the server. A merchant identifier supplied by a
 client is never sufficient authority for accessing a payment.

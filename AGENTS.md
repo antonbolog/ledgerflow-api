@@ -78,6 +78,9 @@ compatibility evidence live in
   reports incomplete and repair refuses while the gate is closed, before scanning or canonical
   locking. Rebuild ownership and guarded recovery follow
   [ADR 0005](docs/adr/0005-payments-projection-gate-and-rebuild-ownership.md).
+- `payments:smoke` is a default-off one-off command that proves one payment through the API at `APP_URL`
+  to its projection with disposable access that it then revokes; see the
+  [smoke procedure](docs/operations/runtime-contract.md#manual-payment-smoke).
 - [`docs/api/openapi.json`](docs/api/openapi.json) is the canonical wire contract for every `/api/*` route;
   `tests/Feature/OpenApiContractTest.php` asserts its parity against the real routes, real responses
   and `ProblemType`. [The five-minute demo](docs/operations/five-minute-demo.md) walks the healthy
