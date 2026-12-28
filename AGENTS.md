@@ -181,12 +181,13 @@ change, inspect the working tree, relevant instructions, exact source, conventio
 - Use Graphify for broad architecture, documentation relationships, communities, and visual graph
   exploration. When `graphify-out/graph.json` exists, query it rather than reading generated graph
   artifacts directly.
-- Run `graphify update .` after a completed feature or material architecture, dependency, API-flow,
-  ADR, or documentation change. Do not refresh it after routine edits. Commit source changes first,
-  then refresh and commit the four curated graph artifacts separately so provenance points at the
-  source commit.
-- Use RTK for shell output and `rtk proxy` when exact uncompressed output is required. Use Context
-  Mode for large logs, tests, JSON, web/API responses, and batch output.
+- Run `graphify update .` after a completed feature or material architecture, dependency, or API-flow
+  change. It refreshes code only. After material ADR or documentation changes, run the graphify skill
+  with `--update` instead. Do not refresh after routine edits. Commit source changes first, then
+  refresh and commit the four curated graph artifacts separately so provenance points at the source
+  commit.
+- Follow the global shell output rules for RTK. Use Context Mode for large logs, tests, JSON, web/API
+  responses, and batch output.
 - Claude Code is the primary Build/Review/Ship executor; GPT/Codex is a Think/Plan pairing partner.
   Repository evidence overrides tool-specific assumptions.
 
