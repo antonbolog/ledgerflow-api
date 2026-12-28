@@ -78,6 +78,9 @@ compatibility evidence live in
   reports incomplete and repair refuses while the gate is closed, before scanning or canonical
   locking. Rebuild ownership and guarded recovery follow
   [ADR 0005](docs/adr/0005-payments-projection-gate-and-rebuild-ownership.md).
+- `payments:smoke` is a default-off one-off command that proves one payment through the API at `APP_URL`
+  to its projection with disposable access that it then revokes; see the
+  [smoke procedure](docs/operations/runtime-contract.md#manual-payment-smoke).
 - [`docs/api/openapi.json`](docs/api/openapi.json) is the canonical wire contract for every `/api/*` route;
   `tests/Feature/OpenApiContractTest.php` asserts its parity against the real routes, real responses
   and `ProblemType`. [The five-minute demo](docs/operations/five-minute-demo.md) walks the healthy
@@ -173,20 +176,13 @@ General flow: Think → Plan → Build → Review → Test → Ship → Reflect.
 change, inspect the working tree, relevant instructions, exact source, conventions, and tests.
 
 - Orient before any `grep`, `rg`, `find`, or broad file read, including on narrow configuration or
-  documentation tasks: query Codebase Memory for code structure and `graphify query` for
-  architecture and documentation, then read only the exact slices they identify. Fall back to
-  narrow search only when a query cannot answer, and say so.
+  documentation tasks: query Codebase Memory for code structure and start from
+  [the documentation index](docs/README.md) for architecture and documentation, then read only the
+  exact slices they identify. Fall back to narrow search only when they cannot answer, and say so.
 - Use Codebase Memory for symbols, callers, dependencies, and impact analysis. Inspect exact source
   before edits or implementation claims; do not reindex when the index is already ready.
-- Use Graphify for broad architecture, documentation relationships, communities, and visual graph
-  exploration. When `graphify-out/graph.json` exists, query it rather than reading generated graph
-  artifacts directly.
-- Run `graphify update .` after a completed feature or material architecture, dependency, API-flow,
-  ADR, or documentation change. Do not refresh it after routine edits. Commit source changes first,
-  then refresh and commit the four curated graph artifacts separately so provenance points at the
-  source commit.
-- Use RTK for shell output and `rtk proxy` when exact uncompressed output is required. Use Context
-  Mode for large logs, tests, JSON, web/API responses, and batch output.
+- Follow the global shell output rules for RTK. Use Context Mode for large logs, tests, JSON, web/API
+  responses, and batch output.
 - Claude Code is the primary Build/Review/Ship executor; GPT/Codex is a Think/Plan pairing partner.
   Repository evidence overrides tool-specific assumptions.
 

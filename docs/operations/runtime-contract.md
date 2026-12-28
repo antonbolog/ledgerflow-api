@@ -275,6 +275,97 @@ That result is historical evidence; current CI covers rebuild invariants through
 No production-scale SLA, throughput figure, zero-downtime behavior, exhaustive kill matrix, or real-incident runbook rehearsal is claimed.
 See the [T11 evidence table](../specifications/payments/verification-and-rebuild.md#t11-implementation-evidence).
 
+### Manual payment smoke
+
+`php artisan payments:smoke` is a one-off command that proves one payment through the public API at `APP_URL`, the relay, Horizon, and the projection.
+It requires the API, the scheduler, and Horizon to be running; without the pair the payment stays pending and the command fails.
+Each run writes real rows, so it is an operator action, not a health check, and nothing schedules it.
+
+#### Enabling one run
+
+`PAYMENTS_SMOKE_ENABLED` is an opt-in switch, not a tuning value, and is off by default.
+Only the value `true` enables the command; `1` leaves it disabled.
+Never put it in the shared PHP environment: the command issues a live merchant credential.
+Enable it for one task through the command override:
+
+```json
+["env", "PAYMENTS_SMOKE_ENABLED=true", "php", "artisan", "payments:smoke"]
+```
+
+`APP_URL` must use HTTPS unless `APP_ENV` is `local`; an unset `APP_ENV` also requires HTTPS.
+The HTTP client verifies TLS, follows no redirect, and limits each request to 10 seconds.
+
+For a manual run in local Compose, start the pair with `make projection-start` and use the address of the `web` service, because the default `APP_URL` is not reachable from inside the `app` container:
+
+```sh
+docker compose exec -T -e APP_ENV=local -e APP_URL=http://web -e PAYMENTS_SMOKE_ENABLED=true app php artisan payments:smoke
+```
+
+#### Sequence and timing
+
+1. The command checks its configuration before it writes a row or sends a request.
+   It refuses an `APP_URL` with a query string or a fragment.
+2. It creates a merchant, a user, and its own OAuth client, and issues a bearer that it keeps only in memory.
+3. It sends one authenticated `POST /api/payments` and never retries it.
+   A POST timeout can leave a committed payment, and the run still fails.
+4. It queries the payment and repeats only while the answer is `202 projection_pending` for the same payment.
+   It waits one second between queries and starts none once 60 seconds have elapsed; a query already in flight can add up to 10 seconds.
+   Success requires `200` with the same payment ID, amount, and currency.
+5. It revokes the token and the client, also after a failure.
+
+The payment intent expires 20 seconds after the task stamps it.
+The run therefore tolerates a task clock up to 12 seconds ahead of PostgreSQL, because the API accepts at most 32 seconds, and about 9.7 seconds behind it, after the 10-second request limit and the 250 ms refusal margin.
+A larger difference fails the payment check.
+
+#### Output and exit codes
+
+The output contains only `CHECK <name> PASS`, `CHECK <name> FAIL <exception class>`, and separate lines with a numeric HTTP status.
+A check that was not reached prints nothing.
+
+| Check | Proves |
+|---|---|
+| `smoke-config` | The switch is on and `APP_URL` is acceptable |
+| `smoke-identity` | Disposable access was issued |
+| `smoke-payment` | The API accepted the payment with `202` and a canonical ID |
+| `smoke-projection` | The API returned the matching projected payment |
+| `smoke-revocation` | The token and the client were revoked and no stop signal interrupted the run |
+
+A successful run, here with one pending answer, prints:
+
+```text
+CHECK smoke-config PASS
+CHECK smoke-identity PASS
+202
+CHECK smoke-payment PASS
+202
+200
+CHECK smoke-projection PASS
+CHECK smoke-revocation PASS
+```
+
+Exit `0` means that the proof and its cleanup completed.
+Exit `1` means a failure or an interruption.
+If a stop signal arrives during an otherwise successful revocation, the command prints `CHECK smoke-revocation FAIL RuntimeException` and exits `1`, although the credential was revoked.
+
+#### Retained rows and cleanup limits
+
+A run can leave a merchant, a user, an OAuth client and access token, a payment idempotency receipt, a stored event, an outbox envelope, a projector receipt, and payment details.
+A failed run leaves only the rows committed before it failed.
+After successful cleanup the client and the token are revoked; the token row stays until `passport:purge` removes it, and the other rows stay.
+
+After `SIGTERM`, `SIGQUIT`, or `SIGINT` the command starts no further request and attempts the cleanup.
+It prepares the POST and every query first and checks for a stop immediately before it hands the request to the HTTP client, so a signal during preparation also prevents the request.
+A request already handed to the client finishes or times out first.
+The 30-second ECS stop window permits that attempt but does not guarantee that it completes: a request in flight can take up to 10 seconds, and each revocation statement, including `COMMIT`, is limited to five seconds.
+Connecting and reconnecting to the database are outside that limit.
+A forced stop, a lost host, or an unavailable database can prevent revocation; the bearer then expires within one hour, and the client stays active.
+
+On a developer machine, `make demo-token` can select the smoke client during a run, and that demo token stops working when the client is revoked.
+After an interrupted run, local seeding and `make demo-token` can reuse the active client left behind.
+
+Automated tests cover the command with a test HTTP bridge and real PostgreSQL and Redis.
+A real HTTPS endpoint, the live scheduler and Horizon processes, and an ECS stop are not covered yet.
+
 ## Messaging ownership
 
 The initial logical queue is `payments-projection` on Redis, supervised by Horizon:
@@ -326,11 +417,13 @@ Concrete CPU, memory, service, and secret resources stay in that repository.
 | API | `production` | image default | the `/fpm-ping` command of the Compose `app` service | 30 s |
 | Horizon | `production` | `php artisan horizon` | `php artisan horizon:status` | 30 s |
 | Scheduler | `production` | `php artisan schedule:work` | `php artisan payments:outbox:status`, start period 75 s | 75 s |
-| Migration, one-off | `production` | `php artisan migrate --force` | none; exit code `0` is success | 30 s |
+| Migration, one-off | `production` | `php artisan migrate --force --isolated=1` | none; exit code `0` is success | 30 s |
+| Payment smoke, one-off | `production` | the [one-task override](#enabling-one-run) | none; exit code `0` is success | 30 s |
 
 - The Horizon command must be exactly `php artisan horizon`: the entrypoint matches it to translate the stop signal.
 - The scheduler finishes the current one-minute `schedule:run` before it exits, so a shorter timeout kills it.
 - Run one scheduler and one Horizon task, start and stop them together, and only after the migration succeeds.
+- `--isolated=1` takes a lock in the default cache store, so a second migration that finds the lock held exits `1` instead of reporting success.
 - `/up` checks neither the database, the cache, nor the Passport keys: an API without its keys passes `/up` and answers `500` to bearer requests.
 - Containers write to `storage/` and `bootstrap/cache/`, and the `web` image renders its configuration at start, so a read-only root filesystem is not supported.
 
@@ -366,6 +459,7 @@ The error log limitation in [Access logs](#access-logs) applies to CloudWatch to
 | Secrets | `APP_KEY`, `DB_PASSWORD`, `PASSPORT_PRIVATE_KEY`, `PASSPORT_PUBLIC_KEY`, `REDIS_PASSWORD` when the cache requires authentication, `APP_PREVIOUS_KEYS` during a key rotation |
 
 `.env.example` documents the optional `PAYMENTS_*` tuning values, whose defaults apply when they are unset.
+`PAYMENTS_SMOKE_ENABLED` is not one of them: it is an opt-in switch for [one smoke task](#enabling-one-run) and never belongs in this shared environment.
 
 ### Valkey
 

@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passport\Bridge\RefreshTokenRepository;
 use Laravel\Passport\Passport;
+use Modules\Merchant\Application\Identity\DisposableMerchantAccess;
 use Modules\Merchant\Application\Identity\MerchantContext;
 use Modules\Merchant\Http\Controllers\MerchantAuthorizationController;
 use Modules\Merchant\Http\Controllers\MerchantLoginController;
@@ -22,6 +23,7 @@ use Modules\Merchant\Infrastructure\Console\IssueDemoTokenCommand;
 use Modules\Merchant\Infrastructure\Console\ProvisionBffClientCommand;
 use Modules\Merchant\Infrastructure\Console\SetDemoPasswordCommand;
 use Modules\Merchant\Infrastructure\Identity\AuthenticatedMerchantContext;
+use Modules\Merchant\Infrastructure\Identity\PassportDisposableMerchantAccess;
 use Modules\Merchant\Infrastructure\Persistence\AtomicRefreshTokenRepository;
 use Modules\Merchant\Infrastructure\Persistence\Eloquent\OAuthClient;
 use Modules\Merchant\Infrastructure\Persistence\Eloquent\User;
@@ -46,6 +48,9 @@ class MerchantServiceProvider extends ServiceProvider
                 'api',
             ),
         );
+
+        // Not shared: each resolved instance remembers the client of its own attempt.
+        $this->app->bind(DisposableMerchantAccess::class, PassportDisposableMerchantAccess::class);
 
         Passport::useClientModel(OAuthClient::class);
 

@@ -295,10 +295,12 @@ Read from `vendor/laravel/passport` at 13.8.0 and `vendor/thephpleague/oauth2-se
   merchant back through authorization.
 - **CORS.** `config/cors.php` is published with no paths, so no browser origin receives a CORS grant
   from this API; the BFF calls it server to server (ADR 0006 D-7).
-- **Personal access tokens are local tooling only.** `PersonalAccessClientSeeder` creates the single
-  personal access client and refuses outside the local and testing environments, so `make demo-token`
-  works locally while no production deployment can mint a bearer token without the authorization
-  flow.
+- **Personal access tokens serve local tooling and one gated command.** `PersonalAccessClientSeeder`
+  creates the shared local personal access client and refuses outside the local and testing
+  environments, so `make demo-token` works only there.
+  The one exception to the authorization flow elsewhere is `payments:smoke`: it is off by default, and
+  each enabled run creates its own disposable client and token and attempts to revoke both, as the
+  [runtime contract](../../operations/runtime-contract.md#manual-payment-smoke) describes.
 
 ### Spatie event sourcing, as actually installed
 
@@ -796,29 +798,10 @@ The measured invariant results live in
 and local history, plus local environment files, credentials, dependencies, OS metadata, logs,
 coverage, and machine-local runtime data.
 
-**Two directories are deliberate exceptions where generated content is tracked.** `/.claude/` is
-tracked so that the shared project permissions, the Graphify PreToolUse hooks, and the vendored
-`graphify` skill travel with the checkout and every contributor's agent behaves identically. Only
-`/.claude/settings.local.json`, the per-machine permission cache, is ignored — and it is ignored by
-this repository's `.gitignore`, not by a user-global ignore file, so the exclusion holds on a fresh
-clone on any machine. Under `graphify-out/`, exactly four artifacts are tracked because they *are*
-the queryable graph: `graph.json`, `graph.html`, `GRAPH_REPORT.md`, and `.graphify_labels.json`.
-`.gitattributes` marks those four `linguist-generated` with `-diff -merge`, so they never produce a
-reviewable textual diff and a merge conflict is resolved by regenerating rather than hand-editing.
-Everything else in `graphify-out/` is machine-local and ignored: `cache/`, `cost.json`,
-`manifest.json` (per-file incremental build state, which conflicts on every merge and proves
-nothing), `.graphify_python` and `.graphify_root` (absolute host paths), the dated pre-update
-backup directories, and the `*.sig` integrity signatures.
-
-The tracked graph artifacts are refreshed only after a completed feature or a material
-architecture, dependency, API-flow, ADR, or documentation change — never after a routine edit — and
-the refresh is committed **after** the source commit it analyzes, so its recorded build stamp names
-a commit that actually contains the analyzed source.
-
-Direct reading of `graphify-out/` is denied at the project level by a `Read(graphify-out/**)` rule
-in `.claude/settings.json`; `graph.json` alone is ~1.1 MB. The rule constrains the agent's file
-tools only, leaving the `graphify` CLI free to build and query the graph. `.claudeignore` is not a
-Claude Code feature and was removed after being verified absent from the installed 2.1.250 binary.
+`/.claude/settings.local.json`, the per-machine permission cache, is ignored by this repository's
+`.gitignore`, not by a user-global ignore file, so the exclusion holds on a fresh clone on any machine.
+`.claudeignore` is not a Claude Code feature and was removed after being verified absent from the
+installed 2.1.250 binary.
 
 Shared editor configuration is limited to `.editorconfig`, adopted as an explicit project decision
 in T1 so that PhpStorm, VS Code, and Cursor apply the same whitespace and encoding rules to one

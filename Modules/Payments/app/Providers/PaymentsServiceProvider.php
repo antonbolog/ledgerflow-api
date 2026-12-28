@@ -9,7 +9,10 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Queue\Factory as QueueFactory;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Sleep;
+use Modules\Merchant\Application\Identity\DisposableMerchantAccess;
 use Modules\Payments\Application\Initiation\AtomicTransaction;
 use Modules\Payments\Application\Initiation\IdempotencyReceipts;
 use Modules\Payments\Application\Initiation\PaymentIntentDeadline;
@@ -22,6 +25,7 @@ use Modules\Payments\Infrastructure\Console\PaymentOutboxStatusCommand;
 use Modules\Payments\Infrastructure\Console\RebuildPaymentProjectionsCommand;
 use Modules\Payments\Infrastructure\Console\RelayPaymentOutboxCommand;
 use Modules\Payments\Infrastructure\Console\RepairPaymentOutboxCommand;
+use Modules\Payments\Infrastructure\Console\SmokePaymentCommand;
 use Modules\Payments\Infrastructure\Console\VerifyPaymentProjectionsCommand;
 use Modules\Payments\Infrastructure\Persistence\DatabaseIdempotencyReceipts;
 use Modules\Payments\Infrastructure\Persistence\DatabasePaymentIntentDeadline;
@@ -235,6 +239,18 @@ class PaymentsServiceProvider extends ServiceProvider
                 static fn (): int => (int) hrtime(true),
             ),
         );
+
+        $this->app->scoped(
+            SmokePaymentCommand::class,
+            fn (Application $app): SmokePaymentCommand => new SmokePaymentCommand(
+                static fn (): DisposableMerchantAccess => $app->make(DisposableMerchantAccess::class),
+                $app->make(HttpFactory::class),
+                static fn (): int => (int) hrtime(true),
+                static function (int $seconds): void {
+                    Sleep::sleep($seconds);
+                },
+            ),
+        );
     }
 
     public function boot(): void
@@ -251,6 +267,7 @@ class PaymentsServiceProvider extends ServiceProvider
                 VerifyPaymentProjectionsCommand::class,
                 RepairPaymentOutboxCommand::class,
                 RebuildPaymentProjectionsCommand::class,
+                SmokePaymentCommand::class,
             ]);
         }
     }
