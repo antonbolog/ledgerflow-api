@@ -176,19 +176,11 @@ General flow: Think → Plan → Build → Review → Test → Ship → Reflect.
 change, inspect the working tree, relevant instructions, exact source, conventions, and tests.
 
 - Orient before any `grep`, `rg`, `find`, or broad file read, including on narrow configuration or
-  documentation tasks: query Codebase Memory for code structure and `graphify query` for
-  architecture and documentation, then read only the exact slices they identify. Fall back to
-  narrow search only when a query cannot answer, and say so.
+  documentation tasks: query Codebase Memory for code structure and start from
+  [the documentation index](docs/README.md) for architecture and documentation, then read only the
+  exact slices they identify. Fall back to narrow search only when they cannot answer, and say so.
 - Use Codebase Memory for symbols, callers, dependencies, and impact analysis. Inspect exact source
   before edits or implementation claims; do not reindex when the index is already ready.
-- Use Graphify for broad architecture, documentation relationships, communities, and visual graph
-  exploration. When `graphify-out/graph.json` exists, query it rather than reading generated graph
-  artifacts directly.
-- Run `graphify update .` after a completed feature or material architecture, dependency, or API-flow
-  change. It refreshes code only. After material ADR or documentation changes, run the graphify skill
-  with `--update` instead. Do not refresh after routine edits. Commit source changes first, then
-  refresh and commit the four curated graph artifacts separately so provenance points at the source
-  commit.
 - Follow the global shell output rules for RTK. Use Context Mode for large logs, tests, JSON, web/API
   responses, and batch output.
 - Claude Code is the primary Build/Review/Ship executor; GPT/Codex is a Think/Plan pairing partner.
